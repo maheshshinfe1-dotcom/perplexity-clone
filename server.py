@@ -21,6 +21,7 @@ from threads_db import (
     list_threads,
     get_thread,
     delete_thread,
+    get_storage_backend,
 )
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -110,7 +111,7 @@ def get_flash_models() -> list[str]:
                 if name not in candidates:
                     candidates.append(name)
     except Exception as e:
-        print(f"⚠️ Could not list models (check API key): {type(e).__name__}: {e}")
+        print(f"?? Could not list models (check API key): {type(e).__name__}: {e}")
 
     for fallback in ("gemini-2.5-flash", "gemini-2.0-flash"):
         if fallback not in candidates:
@@ -120,8 +121,8 @@ def get_flash_models() -> list[str]:
 
 
 FLASH_MODELS = get_flash_models()
-print(f"🔑 API Key Loaded: {API_KEY[:6]}...{API_KEY[-4:]}")
-print(f"🤖 Active Flash Failover Chain: {FLASH_MODELS}")
+print(f"?? API Key Loaded: {API_KEY[:6]}...{API_KEY[-4:]}")
+print(f"?? Active Flash Failover Chain: {FLASH_MODELS}")
 
 
 def sse_event(payload: dict) -> str:
@@ -192,7 +193,7 @@ def plan_pro_subqueries(
             if isinstance(items, list):
                 cleaned = [str(q).strip() for q in items if str(q).strip()][:3]
                 if cleaned:
-                    print(f"⚡ Pro Search planned queries: {cleaned}")
+                    print(f"? Pro Search planned queries: {cleaned}")
                     return cleaned
         except Exception:
             continue
@@ -332,7 +333,7 @@ async def upload_document(file: UploadFile = File(...)):
 
     truncated = len(extracted_text) > MAX_DOC_CHARS
     trimmed_text = extracted_text[:MAX_DOC_CHARS]
-    print(f"📄 Uploaded '{filename}' ({len(trimmed_text)} chars, pages={page_count}, truncated={truncated})")
+    print(f"?? Uploaded '{filename}' ({len(trimmed_text)} chars, pages={page_count}, truncated={truncated})")
 
     return {
         "filename": filename,
@@ -341,6 +342,11 @@ async def upload_document(file: UploadFile = File(...)):
         "truncated": truncated,
         "content": trimmed_text,
     }
+
+
+@app.get("/api/health")
+async def api_health():
+    return {"status": "ok", "storage": get_storage_backend(), "models": FLASH_MODELS}
 
 
 @app.get("/api/threads")
@@ -420,7 +426,7 @@ async def stream_search(req: SearchRequest):
             doc_domain = f"Uploaded PDF ({doc.pages}p)" if doc.pages else "Uploaded File"
             sources.append({
                 "id": 1,
-                "title": f"📄 {doc.filename}",
+                "title": f"?? {doc.filename}",
                 "url": "",
                 "domain": doc_domain,
                 "snippet": doc.content[:240],
@@ -486,7 +492,7 @@ async def stream_search(req: SearchRequest):
                 mode_tag = f"{focus}|PRO" if pro_mode else focus
                 if doc:
                     mode_tag += "|DOC"
-                print(f"🤖 Synthesizing [{mode_tag}] with model: {model_name}...")
+                print(f"?? Synthesizing [{mode_tag}] with model: {model_name}...")
                 stream = ai_client.models.generate_content_stream(
                     model=model_name,
                     contents=prompt,
@@ -501,11 +507,11 @@ async def stream_search(req: SearchRequest):
                         yield sse_event({"type": "token", "text": chunk.text})
                         await asyncio.sleep(0)
                 streamed_ok = True
-                print(f"✅ Synthesis complete using {model_name}")
+                print(f"? Synthesis complete using {model_name}")
                 break
             except (ServerError, APIError) as e:
                 last_error = f"HTTP {e.code}: {e.message}"
-                print(f"❌ Model '{model_name}' failed -> {last_error}")
+                print(f"? Model '{model_name}' failed -> {last_error}")
                 if e.code in (400, 401, 403) and "API_KEY" in str(e.message).upper():
                     break
                 if full_answer:
@@ -513,7 +519,7 @@ async def stream_search(req: SearchRequest):
                 continue
             except Exception as e:
                 last_error = f"{type(e).__name__}: {e}"
-                print(f"❌ Unexpected error on '{model_name}' -> {last_error}")
+                print(f"? Unexpected error on '{model_name}' -> {last_error}")
                 break
 
         if not streamed_ok and not full_answer:
@@ -535,6 +541,7 @@ async def stream_search(req: SearchRequest):
             public_sources,
             full_answer,
             followups,
+            images,
         )
 
         yield sse_event({"type": "done"})
@@ -551,3 +558,4 @@ if __name__ == "__main__":
     port = int(os.getenv("PORT", "8000"))
     host = "0.0.0.0" if os.getenv("PORT") else "127.0.0.1"
     uvicorn.run("server:app", host=host, port=port, reload=not bool(os.getenv("PORT")))
+

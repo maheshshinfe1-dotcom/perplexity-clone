@@ -140,6 +140,7 @@
       Library
     </div>
     <div id="threadsList" class="flex-1 overflow-y-auto px-2 pb-4 space-y-1"></div>
+    <div class="p-3 border-t border-[#262929] text-[11px] text-gray-500 flex items-center justify-between"><span>Storage</span><span id="dbStatusBadge" class="px-2 py-0.5 rounded-full bg-[#202222] border border-[#2e3131] text-gray-400">Checking...</span></div>
   </aside>
 
   <!-- Main Workspace -->
@@ -833,7 +834,26 @@
             if (isStreaming) return;
             await fetch(`/api/threads/${encodeURIComponent(t.id)}`, { method: "DELETE" });
             if (currentThreadId === t.id) resetThread();
-            refreshThreadsSidebar();
+            async function checkDbHealth() {
+      const badge = document.getElementById("dbStatusBadge");
+      if (!badge) return;
+      try {
+        const resp = await fetch("/api/health");
+        const data = await resp.json();
+        if (data.storage === "postgres") {
+          badge.textContent = "Cloud Postgres";
+          badge.className = "px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-medium";
+        } else {
+          badge.textContent = "Local SQLite";
+          badge.className = "px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
+        }
+      } catch {
+        badge.textContent = "Offline";
+      }
+    }
+
+    checkDbHealth();
+    refreshThreadsSidebar();
           });
 
           row.appendChild(titleSpan);
@@ -874,6 +894,9 @@
             renderSourceCards(turn.querySelector(".sources-grid"), saved.sources);
             turn.querySelector(".sources-wrapper").classList.remove("hidden");
           }
+          if (saved.images?.length) {
+            renderTurnImages(turn, saved.images);
+          }
 
           turn.querySelector(".answer-prose").innerHTML = renderMarkdownWithCitations(saved.answer, sourcesMap);
           wireCopyButton(turn.querySelector(".copy-btn"), saved.answer);
@@ -887,7 +910,26 @@
           conversationHistory.push({ role: "assistant", content: saved.answer });
         });
 
-        refreshThreadsSidebar();
+        async function checkDbHealth() {
+      const badge = document.getElementById("dbStatusBadge");
+      if (!badge) return;
+      try {
+        const resp = await fetch("/api/health");
+        const data = await resp.json();
+        if (data.storage === "postgres") {
+          badge.textContent = "Cloud Postgres";
+          badge.className = "px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-medium";
+        } else {
+          badge.textContent = "Local SQLite";
+          badge.className = "px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
+        }
+      } catch {
+        badge.textContent = "Offline";
+      }
+    }
+
+    checkDbHealth();
+    refreshThreadsSidebar();
         window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
       } catch (err) {
         console.error("Failed to open thread:", err);
@@ -966,7 +1008,26 @@
 
             if (payload.type === "thread") {
               currentThreadId = payload.thread_id;
-              refreshThreadsSidebar();
+              async function checkDbHealth() {
+      const badge = document.getElementById("dbStatusBadge");
+      if (!badge) return;
+      try {
+        const resp = await fetch("/api/health");
+        const data = await resp.json();
+        if (data.storage === "postgres") {
+          badge.textContent = "Cloud Postgres";
+          badge.className = "px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-medium";
+        } else {
+          badge.textContent = "Local SQLite";
+          badge.className = "px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
+        }
+      } catch {
+        badge.textContent = "Offline";
+      }
+    }
+
+    checkDbHealth();
+    refreshThreadsSidebar();
             } else if (payload.type === "status") {
               statusText.textContent = payload.text;
             } else if (payload.type === "pro_plan" && payload.queries?.length) {
@@ -996,7 +1057,26 @@
           wireCopyButton(copyBtn, rawAnswer);
           conversationHistory.push({ role: "user", content: cleanQuery });
           conversationHistory.push({ role: "assistant", content: rawAnswer });
-          refreshThreadsSidebar();
+          async function checkDbHealth() {
+      const badge = document.getElementById("dbStatusBadge");
+      if (!badge) return;
+      try {
+        const resp = await fetch("/api/health");
+        const data = await resp.json();
+        if (data.storage === "postgres") {
+          badge.textContent = "Cloud Postgres";
+          badge.className = "px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-medium";
+        } else {
+          badge.textContent = "Local SQLite";
+          badge.className = "px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
+        }
+      } catch {
+        badge.textContent = "Offline";
+      }
+    }
+
+    checkDbHealth();
+    refreshThreadsSidebar();
         }
       } catch (err) {
         statusBar.classList.add("hidden");
@@ -1030,7 +1110,26 @@
       heroView.classList.remove("hidden");
       heroInput.value = "";
       heroInput.focus();
-      refreshThreadsSidebar();
+      async function checkDbHealth() {
+      const badge = document.getElementById("dbStatusBadge");
+      if (!badge) return;
+      try {
+        const resp = await fetch("/api/health");
+        const data = await resp.json();
+        if (data.storage === "postgres") {
+          badge.textContent = "Cloud Postgres";
+          badge.className = "px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-medium";
+        } else {
+          badge.textContent = "Local SQLite";
+          badge.className = "px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
+        }
+      } catch {
+        badge.textContent = "Offline";
+      }
+    }
+
+    checkDbHealth();
+    refreshThreadsSidebar();
     }
 
     heroForm.addEventListener("submit", (e) => {
@@ -1067,7 +1166,27 @@
       followupInput.value = "";
     });
 
+    async function checkDbHealth() {
+      const badge = document.getElementById("dbStatusBadge");
+      if (!badge) return;
+      try {
+        const resp = await fetch("/api/health");
+        const data = await resp.json();
+        if (data.storage === "postgres") {
+          badge.textContent = "Cloud Postgres";
+          badge.className = "px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-medium";
+        } else {
+          badge.textContent = "Local SQLite";
+          badge.className = "px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
+        }
+      } catch {
+        badge.textContent = "Offline";
+      }
+    }
+
+    checkDbHealth();
     refreshThreadsSidebar();
   </script>
 </body>
 </html>
+

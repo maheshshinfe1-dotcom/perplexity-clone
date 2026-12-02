@@ -6,3 +6,4 @@ beautifulsoup4
 google-genai
 pypdf
 python-multipart
+psycopg[binary]
