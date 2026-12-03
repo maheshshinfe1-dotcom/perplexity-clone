@@ -136,11 +136,62 @@
       </button>
     </div>
 
-    <div class="px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-      Library
+    <div id="libraryHeading" class="px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+      Library (Guest)
     </div>
     <div id="threadsList" class="flex-1 overflow-y-auto px-2 pb-4 space-y-1"></div>
-    <div class="p-3 border-t border-[#262929] text-[11px] text-gray-500 flex items-center justify-between"><span>Storage</span><span id="dbStatusBadge" class="px-2 py-0.5 rounded-full bg-[#202222] border border-[#2e3131] text-gray-400">Checking...</span></div>
+
+    <!-- Account Section -->
+    <div class="p-3 border-t border-[#262929] space-y-2">
+      <!-- Guest View -->
+      <div id="accountGuestBox" class="space-y-2">
+        <div class="text-[11px] text-gray-400 leading-snug">
+          Sign in for a private thread library &amp; custom AI instructions.
+        </div>
+        <button
+          type="button"
+          onclick="openAuthModal('login')"
+          class="w-full py-1.5 px-3 rounded-full bg-[#20b8cd] hover:bg-[#29cce2] text-[#0e1010] font-semibold text-xs transition"
+        >
+          Sign In / Sign Up
+        </button>
+      </div>
+
+      <!-- Signed-In View -->
+      <div id="accountUserBox" class="hidden space-y-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <div id="userAvatarInitial" class="w-7 h-7 rounded-full bg-[#20b8cd]/20 border border-[#20b8cd]/50 text-[#6ee7f7] text-xs font-bold flex items-center justify-center shrink-0">
+            U
+          </div>
+          <div class="min-w-0 flex-1">
+            <div id="userDisplayName" class="text-xs font-medium text-white truncate"></div>
+            <div id="userDisplayEmail" class="text-[10px] text-gray-400 truncate"></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            onclick="openInstructionsModal()"
+            class="flex-1 py-1.5 px-2 rounded-lg bg-[#202222] hover:bg-[#282b2b] border border-[#343838] text-[11px] text-gray-200 transition"
+          >
+            &#9881;&#65039; Instructions
+          </button>
+          <button
+            type="button"
+            onclick="signOut()"
+            class="py-1.5 px-2.5 rounded-lg bg-[#202222] hover:bg-red-500/15 border border-[#343838] hover:border-red-500/40 text-[11px] text-gray-300 hover:text-red-300 transition"
+          >
+            Sign Out
+          </button>
+        </div>
+      </div>
+
+      <!-- Storage Status -->
+      <div class="pt-2 border-t border-[#222525] text-[11px] text-gray-500 flex items-center justify-between">
+        <span>Storage</span>
+        <span id="dbStatusBadge" class="px-2 py-0.5 rounded-full bg-[#202222] border border-[#2e3131] text-gray-400">Checking...</span>
+      </div>
+    </div>
   </aside>
 
   <!-- Main Workspace -->
@@ -148,8 +199,8 @@
 
     <!-- Top Bar -->
     <header class="sticky top-0 z-30 border-b border-[#262929] bg-[#191a1a]/90 backdrop-blur">
-      <div class="max-w-4xl mx-auto px-4 py-2.5 flex items-center justify-between">
-        <div class="flex items-center gap-2 min-w-0">
+      <div class="max-w-4xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0 flex-wrap">
           <button
             onclick="toggleSidebar()"
             class="md:hidden px-2.5 py-1 rounded-lg bg-[#202222] border border-[#2e3131] text-xs text-gray-300"
@@ -165,16 +216,29 @@
           <span id="activeProBadge" class="hidden text-[11px] px-2.5 py-0.5 rounded-full bg-[#20b8cd]/15 border border-[#20b8cd]/50 text-[#6ee7f7] font-medium shrink-0">
             &#9889; Pro Search
           </span>
+          <span id="activeCustomInstBadge" onclick="openInstructionsModal()" class="hidden cursor-pointer text-[11px] px-2.5 py-0.5 rounded-full bg-purple-500/15 border border-purple-500/40 text-purple-300 font-medium shrink-0" title="Click to edit your custom instructions">
+            &#9881;&#65039; Custom Instructions
+          </span>
           <span id="activeDocBadge" class="hidden text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 font-medium truncate"></span>
         </div>
 
-        <button
-          id="newThreadBtn"
-          onclick="resetThread()"
-          class="hidden shrink-0 text-xs font-medium px-3 py-1.5 rounded-full bg-[#202222] hover:bg-[#282b2b] border border-[#2e3131] text-gray-200 transition"
-        >
-          + New Thread
-        </button>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            id="topSignInBtn"
+            type="button"
+            onclick="openAuthModal('login')"
+            class="text-xs font-medium px-3 py-1.5 rounded-full bg-[#202222] hover:bg-[#282b2b] border border-[#343838] text-gray-200 transition"
+          >
+            Sign In
+          </button>
+          <button
+            id="newThreadBtn"
+            onclick="resetThread()"
+            class="hidden text-xs font-medium px-3 py-1.5 rounded-full bg-[#202222] hover:bg-[#282b2b] border border-[#2e3131] text-gray-200 transition"
+          >
+            + New Thread
+          </button>
+        </div>
       </div>
     </header>
 
@@ -243,7 +307,7 @@
         </div>
       </form>
 
-      <!-- Example Prompts (Fill Box Only - Never Auto-Submit) -->
+      <!-- Example Prompts (Fill Box Only) -->
       <div class="w-full max-w-2xl mt-5 text-center">
         <div class="text-[11px] text-gray-500 mb-2">
           Try an example (clicks fill the box above &mdash; edit or press Search &rarr; when ready):
@@ -328,6 +392,71 @@
 
   </div>
 
+  <!-- Auth Modal (Sign In / Sign Up) -->
+  <div id="authModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeAuthModal()">
+    <div class="w-full max-w-md bg-[#1c1e1e] border border-[#323636] rounded-2xl p-6 shadow-2xl" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="authModalTitle" class="text-lg font-semibold text-white">Sign In</h3>
+        <button type="button" onclick="closeAuthModal()" class="w-8 h-8 rounded-full bg-[#262929] hover:bg-[#323636] text-gray-300 hover:text-white text-lg flex items-center justify-center">&times;</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#141515] border border-[#2a2d2d] mb-4 text-xs font-medium">
+        <button id="authTabLogin" type="button" onclick="switchAuthMode('login')" class="py-1.5 rounded-lg bg-[#242828] text-white transition">Sign In</button>
+        <button id="authTabSignup" type="button" onclick="switchAuthMode('signup')" class="py-1.5 rounded-lg text-gray-400 hover:text-white transition">Create Account</button>
+      </div>
+
+      <div id="authErrorBox" class="hidden mb-3 p-2.5 rounded-xl bg-red-500/10 border border-red-500/35 text-xs text-red-300"></div>
+
+      <form id="authForm" class="space-y-3">
+        <div id="authNameField" class="hidden">
+          <label class="block text-xs text-gray-400 mb-1">Display Name</label>
+          <input id="authNameInput" type="text" placeholder="e.g. Mahesh" class="w-full px-3 py-2 rounded-xl bg-[#141515] border border-[#323636] focus:border-[#20b8cd] text-sm text-white focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1">Email</label>
+          <input id="authEmailInput" type="email" required placeholder="you@example.com" class="w-full px-3 py-2 rounded-xl bg-[#141515] border border-[#323636] focus:border-[#20b8cd] text-sm text-white focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 mb-1">Password</label>
+          <input id="authPasswordInput" type="password" required minlength="6" placeholder="At least 6 characters" class="w-full px-3 py-2 rounded-xl bg-[#141515] border border-[#323636] focus:border-[#20b8cd] text-sm text-white focus:outline-none" />
+        </div>
+        <button id="authSubmitBtn" type="submit" class="w-full py-2.5 rounded-full bg-[#20b8cd] hover:bg-[#29cce2] disabled:opacity-50 text-[#0e1010] font-semibold text-sm transition">
+          Sign In
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Custom Instructions Modal -->
+  <div id="instructionsModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeInstructionsModal()">
+    <div class="w-full max-w-lg bg-[#1c1e1e] border border-[#323636] rounded-2xl p-6 shadow-2xl" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-semibold text-white">Custom Instructions</h3>
+        <button type="button" onclick="closeInstructionsModal()" class="w-8 h-8 rounded-full bg-[#262929] hover:bg-[#323636] text-gray-300 hover:text-white text-lg flex items-center justify-center">&times;</button>
+      </div>
+      <p class="text-xs text-gray-400 mb-3">
+        Tell the AI how you want answers tailored across all your searches (e.g., preferred language, depth, role, or formatting style).
+      </p>
+      <div id="instructionsStatus" class="hidden mb-3 p-2.5 rounded-xl text-xs"></div>
+      <form id="instructionsForm" class="space-y-3">
+        <textarea
+          id="instructionsTextarea"
+          rows="5"
+          maxlength="1000"
+          placeholder="Example: I am a backend Python developer. Prefer concise bullet points, trade-off tables, and FastAPI examples when relevant."
+          class="w-full p-3 rounded-xl bg-[#141515] border border-[#323636] focus:border-[#20b8cd] text-sm text-white placeholder-gray-500 focus:outline-none resize-none"
+        ></textarea>
+        <div class="flex items-center justify-between">
+          <span id="instructionsCharCount" class="text-[11px] text-gray-500">0 / 1000</span>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="closeInstructionsModal()" class="px-3.5 py-1.5 rounded-full bg-[#262929] hover:bg-[#323636] text-xs text-gray-300 transition">Cancel</button>
+            <button id="instructionsSaveBtn" type="submit" class="px-4 py-1.5 rounded-full bg-[#20b8cd] hover:bg-[#29cce2] text-[#0e1010] font-semibold text-xs transition">Save Instructions</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Full-Screen Image Lightbox Modal -->
   <div id="imageLightbox" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeLightbox(event)">
     <div class="relative max-w-4xl w-full bg-[#1a1c1c] border border-[#323636] rounded-2xl overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
@@ -352,11 +481,21 @@
   </div>
 
   <script>
+    const TOKEN_KEY = "pc_auth_token";
+
     const sidebar = document.getElementById("sidebar");
+    const libraryHeading = document.getElementById("libraryHeading");
     const threadsList = document.getElementById("threadsList");
+    const accountGuestBox = document.getElementById("accountGuestBox");
+    const accountUserBox = document.getElementById("accountUserBox");
+    const userAvatarInitial = document.getElementById("userAvatarInitial");
+    const userDisplayName = document.getElementById("userDisplayName");
+    const userDisplayEmail = document.getElementById("userDisplayEmail");
+    const topSignInBtn = document.getElementById("topSignInBtn");
     const activeFocusBadge = document.getElementById("activeFocusBadge");
     const activeImagesBadge = document.getElementById("activeImagesBadge");
     const activeProBadge = document.getElementById("activeProBadge");
+    const activeCustomInstBadge = document.getElementById("activeCustomInstBadge");
     const activeDocBadge = document.getElementById("activeDocBadge");
     const heroView = document.getElementById("heroView");
     const threadView = document.getElementById("threadView");
@@ -369,6 +508,25 @@
     const followupSubmitBtn = document.getElementById("followupSubmitBtn");
     const bottomFocusSelect = document.getElementById("bottomFocusSelect");
     const docFileInput = document.getElementById("docFileInput");
+
+    const authModal = document.getElementById("authModal");
+    const authModalTitle = document.getElementById("authModalTitle");
+    const authTabLogin = document.getElementById("authTabLogin");
+    const authTabSignup = document.getElementById("authTabSignup");
+    const authNameField = document.getElementById("authNameField");
+    const authNameInput = document.getElementById("authNameInput");
+    const authEmailInput = document.getElementById("authEmailInput");
+    const authPasswordInput = document.getElementById("authPasswordInput");
+    const authErrorBox = document.getElementById("authErrorBox");
+    const authSubmitBtn = document.getElementById("authSubmitBtn");
+    const authForm = document.getElementById("authForm");
+
+    const instructionsModal = document.getElementById("instructionsModal");
+    const instructionsForm = document.getElementById("instructionsForm");
+    const instructionsTextarea = document.getElementById("instructionsTextarea");
+    const instructionsCharCount = document.getElementById("instructionsCharCount");
+    const instructionsStatus = document.getElementById("instructionsStatus");
+    const instructionsSaveBtn = document.getElementById("instructionsSaveBtn");
 
     const imageLightbox = document.getElementById("imageLightbox");
     const lightboxImg = document.getElementById("lightboxImg");
@@ -383,6 +541,9 @@
       news: "\uD83D\uDCF0 News",
     };
 
+    let authToken = localStorage.getItem(TOKEN_KEY) || "";
+    let currentUser = null;
+    let authMode = "login";
     let currentFocus = "web";
     let isProMode = false;
     let includeImages = true;
@@ -397,6 +558,177 @@
       div.textContent = text ?? "";
       return div.innerHTML;
     }
+
+    function authHeaders(extra = {}) {
+      const headers = { ...extra };
+      if (authToken) {
+        headers["Authorization"] = `Bearer ${authToken}`;
+      }
+      return headers;
+    }
+
+    function updateAuthUI() {
+      if (currentUser) {
+        accountGuestBox.classList.add("hidden");
+        accountUserBox.classList.remove("hidden");
+        topSignInBtn.classList.add("hidden");
+        libraryHeading.textContent = "Private Library";
+        userDisplayName.textContent = currentUser.name || currentUser.email;
+        userDisplayEmail.textContent = currentUser.email;
+        userAvatarInitial.textContent = (currentUser.name || currentUser.email || "U").charAt(0).toUpperCase();
+        const hasInst = Boolean((currentUser.custom_instructions || "").trim());
+        activeCustomInstBadge.classList.toggle("hidden", !hasInst);
+      } else {
+        accountGuestBox.classList.remove("hidden");
+        accountUserBox.classList.add("hidden");
+        topSignInBtn.classList.remove("hidden");
+        libraryHeading.textContent = "Library (Guest)";
+        activeCustomInstBadge.classList.add("hidden");
+      }
+    }
+
+    async function restoreSession() {
+      if (!authToken) {
+        currentUser = null;
+        updateAuthUI();
+        return;
+      }
+      try {
+        const resp = await fetch("/api/auth/me", { headers: authHeaders() });
+        if (!resp.ok) {
+          localStorage.removeItem(TOKEN_KEY);
+          authToken = "";
+          currentUser = null;
+        } else {
+          const data = await resp.json();
+          currentUser = data.user || null;
+        }
+      } catch {
+        currentUser = null;
+      }
+      updateAuthUI();
+    }
+
+    function switchAuthMode(mode) {
+      authMode = mode === "signup" ? "signup" : "login";
+      const isSignup = authMode === "signup";
+      authModalTitle.textContent = isSignup ? "Create Account" : "Sign In";
+      authSubmitBtn.textContent = isSignup ? "Create Account" : "Sign In";
+      authNameField.classList.toggle("hidden", !isSignup);
+      authTabLogin.className = isSignup
+        ? "py-1.5 rounded-lg text-gray-400 hover:text-white transition"
+        : "py-1.5 rounded-lg bg-[#242828] text-white transition";
+      authTabSignup.className = isSignup
+        ? "py-1.5 rounded-lg bg-[#242828] text-white transition"
+        : "py-1.5 rounded-lg text-gray-400 hover:text-white transition";
+      authErrorBox.classList.add("hidden");
+    }
+
+    function openAuthModal(mode = "login") {
+      switchAuthMode(mode);
+      authPasswordInput.value = "";
+      authModal.classList.remove("hidden");
+      authEmailInput.focus();
+    }
+
+    function closeAuthModal() {
+      authModal.classList.add("hidden");
+      authErrorBox.classList.add("hidden");
+    }
+
+    authForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      authErrorBox.classList.add("hidden");
+      authSubmitBtn.disabled = true;
+
+      const endpoint = authMode === "signup" ? "/api/auth/signup" : "/api/auth/login";
+      const payload = {
+        email: authEmailInput.value.trim(),
+        password: authPasswordInput.value,
+      };
+      if (authMode === "signup") {
+        payload.name = authNameInput.value.trim();
+      }
+
+      try {
+        const resp = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.detail || `Request failed (HTTP ${resp.status})`);
+        }
+        authToken = data.token;
+        currentUser = data.user;
+        localStorage.setItem(TOKEN_KEY, authToken);
+        closeAuthModal();
+        updateAuthUI();
+        resetThread();
+      } catch (err) {
+        authErrorBox.textContent = err.message;
+        authErrorBox.classList.remove("hidden");
+      } finally {
+        authSubmitBtn.disabled = false;
+      }
+    });
+
+    function signOut() {
+      if (isStreaming) return;
+      localStorage.removeItem(TOKEN_KEY);
+      authToken = "";
+      currentUser = null;
+      updateAuthUI();
+      resetThread();
+    }
+
+    function openInstructionsModal() {
+      if (!currentUser) {
+        openAuthModal("login");
+        return;
+      }
+      instructionsTextarea.value = currentUser.custom_instructions || "";
+      instructionsCharCount.textContent = `${instructionsTextarea.value.length} / 1000`;
+      instructionsStatus.classList.add("hidden");
+      instructionsModal.classList.remove("hidden");
+      instructionsTextarea.focus();
+    }
+
+    function closeInstructionsModal() {
+      instructionsModal.classList.add("hidden");
+    }
+
+    instructionsTextarea.addEventListener("input", () => {
+      instructionsCharCount.textContent = `${instructionsTextarea.value.length} / 1000`;
+    });
+
+    instructionsForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      instructionsSaveBtn.disabled = true;
+      instructionsStatus.classList.add("hidden");
+      try {
+        const resp = await fetch("/api/auth/instructions", {
+          method: "PUT",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ custom_instructions: instructionsTextarea.value }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.detail || "Failed to save instructions.");
+        }
+        currentUser = data.user;
+        updateAuthUI();
+        instructionsStatus.className = "mb-3 p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-xs text-emerald-300";
+        instructionsStatus.textContent = "Saved! Your preferences will apply to all future searches.";
+        setTimeout(() => closeInstructionsModal(), 900);
+      } catch (err) {
+        instructionsStatus.className = "mb-3 p-2.5 rounded-xl bg-red-500/10 border border-red-500/35 text-xs text-red-300";
+        instructionsStatus.textContent = err.message;
+      } finally {
+        instructionsSaveBtn.disabled = false;
+      }
+    });
 
     function openLightbox(imgObj) {
       lightboxImg.src = imgObj.image || imgObj.thumbnail;
@@ -417,8 +749,10 @@
     }
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !imageLightbox.classList.contains("hidden")) {
-        closeLightbox();
+      if (e.key === "Escape") {
+        if (!imageLightbox.classList.contains("hidden")) closeLightbox();
+        if (!authModal.classList.contains("hidden")) closeAuthModal();
+        if (!instructionsModal.classList.contains("hidden")) closeInstructionsModal();
       }
     });
 
@@ -802,13 +1136,13 @@
 
     async function refreshThreadsSidebar() {
       try {
-        const resp = await fetch("/api/threads");
+        const resp = await fetch("/api/threads", { headers: authHeaders() });
         const data = await resp.json();
         const threads = data.threads || [];
         threadsList.innerHTML = "";
 
         if (!threads.length) {
-          threadsList.innerHTML = `<div class="px-2 py-3 text-xs text-gray-500">No saved threads yet.</div>`;
+          threadsList.innerHTML = `<div class="px-2 py-3 text-xs text-gray-500">${currentUser ? "Your private library is empty." : "No saved guest threads yet."}</div>`;
           return;
         }
 
@@ -832,28 +1166,12 @@
           delBtn.addEventListener("click", async (e) => {
             e.stopPropagation();
             if (isStreaming) return;
-            await fetch(`/api/threads/${encodeURIComponent(t.id)}`, { method: "DELETE" });
+            await fetch(`/api/threads/${encodeURIComponent(t.id)}`, {
+              method: "DELETE",
+              headers: authHeaders(),
+            });
             if (currentThreadId === t.id) resetThread();
-            async function checkDbHealth() {
-      const badge = document.getElementById("dbStatusBadge");
-      if (!badge) return;
-      try {
-        const resp = await fetch("/api/health");
-        const data = await resp.json();
-        if (data.storage === "postgres") {
-          badge.textContent = "Cloud Postgres";
-          badge.className = "px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-medium";
-        } else {
-          badge.textContent = "Local SQLite";
-          badge.className = "px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
-        }
-      } catch {
-        badge.textContent = "Offline";
-      }
-    }
-
-    checkDbHealth();
-    refreshThreadsSidebar();
+            refreshThreadsSidebar();
           });
 
           row.appendChild(titleSpan);
@@ -868,7 +1186,9 @@
     async function loadSavedThread(threadId) {
       if (isStreaming) return;
       try {
-        const resp = await fetch(`/api/threads/${encodeURIComponent(threadId)}`);
+        const resp = await fetch(`/api/threads/${encodeURIComponent(threadId)}`, {
+          headers: authHeaders(),
+        });
         if (!resp.ok) return;
         const thread = await resp.json();
 
@@ -910,26 +1230,7 @@
           conversationHistory.push({ role: "assistant", content: saved.answer });
         });
 
-        async function checkDbHealth() {
-      const badge = document.getElementById("dbStatusBadge");
-      if (!badge) return;
-      try {
-        const resp = await fetch("/api/health");
-        const data = await resp.json();
-        if (data.storage === "postgres") {
-          badge.textContent = "Cloud Postgres";
-          badge.className = "px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-medium";
-        } else {
-          badge.textContent = "Local SQLite";
-          badge.className = "px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
-        }
-      } catch {
-        badge.textContent = "Offline";
-      }
-    }
-
-    checkDbHealth();
-    refreshThreadsSidebar();
+        refreshThreadsSidebar();
         window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
       } catch (err) {
         console.error("Failed to open thread:", err);
@@ -972,7 +1273,7 @@
       try {
         const response = await fetch("/api/search", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: authHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({
             query: cleanQuery,
             history: conversationHistory,
@@ -1008,26 +1309,7 @@
 
             if (payload.type === "thread") {
               currentThreadId = payload.thread_id;
-              async function checkDbHealth() {
-      const badge = document.getElementById("dbStatusBadge");
-      if (!badge) return;
-      try {
-        const resp = await fetch("/api/health");
-        const data = await resp.json();
-        if (data.storage === "postgres") {
-          badge.textContent = "Cloud Postgres";
-          badge.className = "px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-medium";
-        } else {
-          badge.textContent = "Local SQLite";
-          badge.className = "px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
-        }
-      } catch {
-        badge.textContent = "Offline";
-      }
-    }
-
-    checkDbHealth();
-    refreshThreadsSidebar();
+              refreshThreadsSidebar();
             } else if (payload.type === "status") {
               statusText.textContent = payload.text;
             } else if (payload.type === "pro_plan" && payload.queries?.length) {
@@ -1057,26 +1339,7 @@
           wireCopyButton(copyBtn, rawAnswer);
           conversationHistory.push({ role: "user", content: cleanQuery });
           conversationHistory.push({ role: "assistant", content: rawAnswer });
-          async function checkDbHealth() {
-      const badge = document.getElementById("dbStatusBadge");
-      if (!badge) return;
-      try {
-        const resp = await fetch("/api/health");
-        const data = await resp.json();
-        if (data.storage === "postgres") {
-          badge.textContent = "Cloud Postgres";
-          badge.className = "px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-medium";
-        } else {
-          badge.textContent = "Local SQLite";
-          badge.className = "px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
-        }
-      } catch {
-        badge.textContent = "Offline";
-      }
-    }
-
-    checkDbHealth();
-    refreshThreadsSidebar();
+          refreshThreadsSidebar();
         }
       } catch (err) {
         statusBar.classList.add("hidden");
@@ -1110,26 +1373,7 @@
       heroView.classList.remove("hidden");
       heroInput.value = "";
       heroInput.focus();
-      async function checkDbHealth() {
-      const badge = document.getElementById("dbStatusBadge");
-      if (!badge) return;
-      try {
-        const resp = await fetch("/api/health");
-        const data = await resp.json();
-        if (data.storage === "postgres") {
-          badge.textContent = "Cloud Postgres";
-          badge.className = "px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-medium";
-        } else {
-          badge.textContent = "Local SQLite";
-          badge.className = "px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
-        }
-      } catch {
-        badge.textContent = "Offline";
-      }
-    }
-
-    checkDbHealth();
-    refreshThreadsSidebar();
+      refreshThreadsSidebar();
     }
 
     heroForm.addEventListener("submit", (e) => {
@@ -1184,9 +1428,11 @@
       }
     }
 
-    checkDbHealth();
-    refreshThreadsSidebar();
+    (async () => {
+      await restoreSession();
+      checkDbHealth();
+      refreshThreadsSidebar();
+    })();
   </script>
 </body>
 </html>
-

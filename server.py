@@ -2,8 +2,9 @@ import asyncio
 import io
 import json
 import os
+import re
 from pathlib import Path
-from fastapi import FastAPI, File, HTTPException, Response, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
@@ -12,9 +13,20 @@ from google import genai
 from google.genai import types
 from google.genai.errors import ServerError, APIError
 
+from auth import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    get_optional_user_id,
+    require_user_id,
+)
 from search_engine import search_and_scrape, multi_search_and_scrape, search_images
 from threads_db import (
     init_db,
+    create_user,
+    get_user_by_email,
+    get_user_by_id,
+    update_user_instructions,
     create_thread,
     thread_exists,
     save_turn,
@@ -27,6 +39,7 @@ from threads_db import (
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_DOC_CHARS = 24000
 ALLOWED_EXTENSIONS = {".pdf", ".txt", ".md", ".csv", ".json", ".py", ".js", ".ts"}
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def load_api_key() -> str:
@@ -63,6 +76,21 @@ app.add_middleware(
 )
 
 
+class SignupRequest(BaseModel):
+    email: str
+    password: str
+    name: str = ""
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class InstructionsRequest(BaseModel):
+    custom_instructions: str = ""
+
+
 class AttachedDocument(BaseModel):
     filename: str
     content: str
@@ -75,6 +103,7 @@ class SearchRequest(BaseModel):
     thread_id: str | None = None
     focus: str = "web"
     pro_mode: bool = False
+    include_images: bool = True
     document: AttachedDocument | None = None
 
 
@@ -111,7 +140,7 @@ def get_flash_models() -> list[str]:
                 if name not in candidates:
                     candidates.append(name)
     except Exception as e:
-        print(f"?? Could not list models (check API key): {type(e).__name__}: {e}")
+        print(f"[WARN] Could not list models (check API key): {type(e).__name__}: {e}")
 
     for fallback in ("gemini-2.5-flash", "gemini-2.0-flash"):
         if fallback not in candidates:
@@ -121,8 +150,8 @@ def get_flash_models() -> list[str]:
 
 
 FLASH_MODELS = get_flash_models()
-print(f"?? API Key Loaded: {API_KEY[:6]}...{API_KEY[-4:]}")
-print(f"?? Active Flash Failover Chain: {FLASH_MODELS}")
+print(f"[KEY] API Key Loaded: {API_KEY[:6]}...{API_KEY[-4:]}")
+print(f"[MODELS] Active Flash Failover Chain: {FLASH_MODELS}")
 
 
 def sse_event(payload: dict) -> str:
@@ -193,7 +222,7 @@ def plan_pro_subqueries(
             if isinstance(items, list):
                 cleaned = [str(q).strip() for q in items if str(q).strip()][:3]
                 if cleaned:
-                    print(f"? Pro Search planned queries: {cleaned}")
+                    print(f"[PRO] Planned queries: {cleaned}")
                     return cleaned
         except Exception:
             continue
@@ -207,8 +236,9 @@ def build_grounded_prompt(
     focus: str,
     pro_mode: bool = False,
     has_document: bool = False,
+    custom_instructions: str = "",
 ) -> str:
-    """Builds a strict citation-grounded prompt combining attached files and live web sources."""
+    """Builds a strict citation-grounded prompt combining attached files, preferences, and live web sources."""
     context_blocks = []
     for src in sources:
         url_line = f"URL: {src['url']}\n" if src.get("url") else "Type: User-uploaded document\n"
@@ -240,11 +270,18 @@ def build_grounded_prompt(
         if has_document
         else ""
     )
+    user_prefs_block = (
+        f"USER CUSTOM INSTRUCTIONS (follow tone/formatting preferences without violating citation rules):\n"
+        f"{custom_instructions.strip()}\n"
+        if custom_instructions.strip()
+        else ""
+    )
 
     return f"""You are a precise, real-time AI Answer Engine (like Perplexity AI).
 FOCUS MODE ({focus.upper()}): {style_guidance}
 {depth_guidance}
 {doc_guidance}
+{user_prefs_block}
 
 {history_text}AVAILABLE SOURCES:
 {sources_text}
@@ -291,7 +328,7 @@ def generate_followups(query: str, answer: str) -> list[str]:
 async def serve_frontend():
     index_file = Path("index.html")
     if index_file.exists():
-        return FileResponse(index_file)
+        return FileResponse(index_file, media_type="text/html; charset=utf-8")
     return {"status": "Perplexity Clone API is live", "models": FLASH_MODELS, "docs": "/docs"}
 
 
@@ -305,6 +342,74 @@ async def favicon():
     return Response(status_code=204)
 
 
+@app.get("/api/health")
+async def api_health():
+    return {"status": "ok", "storage": get_storage_backend(), "models": FLASH_MODELS}
+
+
+# ==========================================
+# USER AUTH & PROFILE ENDPOINTS
+# ==========================================
+@app.post("/api/auth/signup")
+async def auth_signup(req: SignupRequest):
+    email = req.email.strip().lower()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if len(req.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters long.")
+
+    existing = await asyncio.to_thread(get_user_by_email, email)
+    if existing:
+        raise HTTPException(status_code=409, detail="An account with this email already exists. Try signing in.")
+
+    pw_hash = await asyncio.to_thread(hash_password, req.password)
+    user = await asyncio.to_thread(create_user, email, req.name, pw_hash)
+    token = create_access_token(user["id"], user["email"])
+    print(f"[AUTH] New user registered: {user['email']}")
+    return {"token": token, "user": user}
+
+
+@app.post("/api/auth/login")
+async def auth_login(req: LoginRequest):
+    email = req.email.strip().lower()
+    user_row = await asyncio.to_thread(get_user_by_email, email)
+    if not user_row or not await asyncio.to_thread(verify_password, req.password, user_row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    token = create_access_token(user_row["id"], user_row["email"])
+    public_user = {
+        "id": user_row["id"],
+        "email": user_row["email"],
+        "name": user_row["name"],
+        "custom_instructions": user_row.get("custom_instructions") or "",
+        "created_at": user_row["created_at"],
+    }
+    print(f"[AUTH] User signed in: {public_user['email']}")
+    return {"token": token, "user": public_user}
+
+
+@app.get("/api/auth/me")
+async def auth_me(user_id: str = Depends(require_user_id)):
+    user = await asyncio.to_thread(get_user_by_id, user_id)
+    if not user:
+        raise HTTPException(status_code=401, detail="User account not found.")
+    return {"user": user}
+
+
+@app.put("/api/auth/instructions")
+async def auth_update_instructions(
+    req: InstructionsRequest,
+    user_id: str = Depends(require_user_id),
+):
+    updated = await asyncio.to_thread(update_user_instructions, user_id, req.custom_instructions)
+    if not updated:
+        raise HTTPException(status_code=404, detail="User account not found.")
+    return {"user": updated}
+
+
+# ==========================================
+# DOCUMENT UPLOAD ENDPOINT
+# ==========================================
 @app.post("/api/upload")
 async def upload_document(file: UploadFile = File(...)):
     filename = Path(file.filename or "document.txt").name
@@ -333,7 +438,7 @@ async def upload_document(file: UploadFile = File(...)):
 
     truncated = len(extracted_text) > MAX_DOC_CHARS
     trimmed_text = extracted_text[:MAX_DOC_CHARS]
-    print(f"?? Uploaded '{filename}' ({len(trimmed_text)} chars, pages={page_count}, truncated={truncated})")
+    print(f"[DOC] Uploaded '{filename}' ({len(trimmed_text)} chars, pages={page_count}, truncated={truncated})")
 
     return {
         "filename": filename,
@@ -344,38 +449,47 @@ async def upload_document(file: UploadFile = File(...)):
     }
 
 
-@app.get("/api/health")
-async def api_health():
-    return {"status": "ok", "storage": get_storage_backend(), "models": FLASH_MODELS}
-
-
+# ==========================================
+# OWNER-SCOPED THREAD LIBRARY ENDPOINTS
+# ==========================================
 @app.get("/api/threads")
-async def api_list_threads():
-    return {"threads": await asyncio.to_thread(list_threads)}
+async def api_list_threads(user_id: str | None = Depends(get_optional_user_id)):
+    return {"threads": await asyncio.to_thread(list_threads, 40, user_id)}
 
 
 @app.get("/api/threads/{thread_id}")
-async def api_get_thread(thread_id: str):
-    thread = await asyncio.to_thread(get_thread, thread_id)
+async def api_get_thread(thread_id: str, user_id: str | None = Depends(get_optional_user_id)):
+    thread = await asyncio.to_thread(get_thread, thread_id, user_id)
     if not thread:
         raise HTTPException(status_code=404, detail="Thread not found")
     return thread
 
 
 @app.delete("/api/threads/{thread_id}")
-async def api_delete_thread(thread_id: str):
-    deleted = await asyncio.to_thread(delete_thread, thread_id)
+async def api_delete_thread(thread_id: str, user_id: str | None = Depends(get_optional_user_id)):
+    deleted = await asyncio.to_thread(delete_thread, thread_id, user_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Thread not found")
     return {"deleted": True, "thread_id": thread_id}
 
 
+# ==========================================
+# LIVE STREAMING SEARCH ENDPOINT (SSE)
+# ==========================================
 @app.post("/api/search")
-async def stream_search(req: SearchRequest):
+async def stream_search(
+    req: SearchRequest,
+    user_id: str | None = Depends(get_optional_user_id),
+):
+    current_user = await asyncio.to_thread(get_user_by_id, user_id) if user_id else None
+    active_user_id = current_user["id"] if current_user else None
+    custom_instructions = (current_user.get("custom_instructions") or "") if current_user else ""
+
     async def event_generator():
         query = req.query.strip()
         focus = req.focus if req.focus in FOCUS_STYLE_PROMPTS else "web"
         pro_mode = bool(req.pro_mode)
+        include_images = bool(req.include_images)
         doc = req.document if (req.document and req.document.content.strip()) else None
 
         if not query:
@@ -390,10 +504,8 @@ async def stream_search(req: SearchRequest):
             "news": "live news",
         }[focus]
 
-        # Launch image search concurrently so it adds zero latency to web scraping
-        image_task = asyncio.create_task(search_images(query, max_results=8))
+        image_task = asyncio.create_task(search_images(query, max_results=8)) if include_images else None
 
-        # Step 1: Standard Search OR Pro Multi-Step Query Decomposition
         if pro_mode:
             yield sse_event({"type": "status", "text": "Pro Search: planning multi-step research..."})
             subqueries = await asyncio.to_thread(plan_pro_subqueries, query, focus, req.history, doc)
@@ -420,13 +532,12 @@ async def stream_search(req: SearchRequest):
                 focus=focus,
             )
 
-        # Merge uploaded document as Source [1] and re-index live web sources as [2]+
         sources: list[dict] = []
         if doc:
             doc_domain = f"Uploaded PDF ({doc.pages}p)" if doc.pages else "Uploaded File"
             sources.append({
                 "id": 1,
-                "title": f"?? {doc.filename}",
+                "title": doc.filename,
                 "url": "",
                 "domain": doc_domain,
                 "snippet": doc.content[:240],
@@ -438,15 +549,15 @@ async def stream_search(req: SearchRequest):
             sources.append({**ws, "id": start_idx + offset})
 
         if not sources:
-            image_task.cancel()
+            if image_task:
+                image_task.cancel()
             yield sse_event({"type": "error", "text": "No live search results found. Please retry."})
             yield sse_event({"type": "done"})
             return
 
-        # Step 2: Create or Reuse Persistent SQLite Thread
         active_thread_id = req.thread_id
-        if not active_thread_id or not await asyncio.to_thread(thread_exists, active_thread_id):
-            created = await asyncio.to_thread(create_thread, query, focus)
+        if not active_thread_id or not await asyncio.to_thread(thread_exists, active_thread_id, active_user_id):
+            created = await asyncio.to_thread(create_thread, query, focus, active_user_id)
             active_thread_id = created["id"]
             yield sse_event({
                 "type": "thread",
@@ -455,26 +566,26 @@ async def stream_search(req: SearchRequest):
                 "focus": created["focus"],
             })
 
-        # Step 3: Push Source Cards + Live Visual Media Strip
         public_sources = [
             {"id": s["id"], "title": s["title"], "url": s["url"], "domain": s["domain"]}
             for s in sources
         ]
         yield sse_event({"type": "sources", "sources": public_sources})
 
-        try:
-            images = await asyncio.wait_for(image_task, timeout=4.0)
-        except Exception:
-            images = []
-        if images:
-            yield sse_event({"type": "images", "images": images})
+        images: list[dict] = []
+        if image_task:
+            try:
+                images = await asyncio.wait_for(image_task, timeout=4.0)
+            except Exception:
+                images = []
+            if images:
+                yield sse_event({"type": "images", "images": images})
 
         yield sse_event({
             "type": "status",
             "text": f"Synthesizing {'deep Pro' if pro_mode else ''} brief from {len(sources)} sources...".replace("  ", " "),
         })
 
-        # Step 4: Stream Citation-Grounded Answer
         prompt = build_grounded_prompt(
             query,
             sources,
@@ -482,6 +593,7 @@ async def stream_search(req: SearchRequest):
             focus,
             pro_mode=pro_mode,
             has_document=bool(doc),
+            custom_instructions=custom_instructions,
         )
         full_answer = ""
         streamed_ok = False
@@ -492,7 +604,9 @@ async def stream_search(req: SearchRequest):
                 mode_tag = f"{focus}|PRO" if pro_mode else focus
                 if doc:
                     mode_tag += "|DOC"
-                print(f"?? Synthesizing [{mode_tag}] with model: {model_name}...")
+                if active_user_id:
+                    mode_tag += "|USER"
+                print(f"[AI] Synthesizing [{mode_tag}] with model: {model_name}...")
                 stream = ai_client.models.generate_content_stream(
                     model=model_name,
                     contents=prompt,
@@ -507,11 +621,11 @@ async def stream_search(req: SearchRequest):
                         yield sse_event({"type": "token", "text": chunk.text})
                         await asyncio.sleep(0)
                 streamed_ok = True
-                print(f"? Synthesis complete using {model_name}")
+                print(f"[OK] Synthesis complete using {model_name}")
                 break
             except (ServerError, APIError) as e:
                 last_error = f"HTTP {e.code}: {e.message}"
-                print(f"? Model '{model_name}' failed -> {last_error}")
+                print(f"[ERR] Model '{model_name}' failed -> {last_error}")
                 if e.code in (400, 401, 403) and "API_KEY" in str(e.message).upper():
                     break
                 if full_answer:
@@ -519,7 +633,7 @@ async def stream_search(req: SearchRequest):
                 continue
             except Exception as e:
                 last_error = f"{type(e).__name__}: {e}"
-                print(f"? Unexpected error on '{model_name}' -> {last_error}")
+                print(f"[ERR] Unexpected error on '{model_name}' -> {last_error}")
                 break
 
         if not streamed_ok and not full_answer:
@@ -527,12 +641,10 @@ async def stream_search(req: SearchRequest):
             yield sse_event({"type": "done"})
             return
 
-        # Step 5: Generate Related Follow-Up Chips
         followups = await asyncio.to_thread(generate_followups, query, full_answer)
         if followups:
             yield sse_event({"type": "followups", "questions": followups})
 
-        # Step 6: Persist Completed Turn to SQLite
         await asyncio.to_thread(
             save_turn,
             active_thread_id,
@@ -558,4 +670,3 @@ if __name__ == "__main__":
     port = int(os.getenv("PORT", "8000"))
     host = "0.0.0.0" if os.getenv("PORT") else "127.0.0.1"
     uvicorn.run("server:app", host=host, port=port, reload=not bool(os.getenv("PORT")))
-

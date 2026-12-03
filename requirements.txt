@@ -7,3 +7,4 @@ google-genai
 pypdf
 python-multipart
 psycopg[binary]
+PyJWT
