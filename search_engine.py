@@ -1,4 +1,5 @@
 import asyncio
+import re
 import xml.etree.ElementTree as ET
 from urllib.parse import quote_plus, urlparse
 import httpx
@@ -12,7 +13,7 @@ HEADERS = {
     )
 }
 
-SEARCH_BACKENDS = ["google", "auto", "duckduckgo", "bing", "yahoo", "brave"]
+SEARCH_BACKENDS = ["duckduckgo", "bing", "brave", "yahoo", "google"]
 
 FOCUS_QUERY_HINTS = {
     "web": "",
@@ -21,62 +22,158 @@ FOCUS_QUERY_HINTS = {
     "news": "latest news update",
 }
 
+FILLER_PREFIXES = (
+    r"^(?:please\s+)?(?:can|could|would)\s+you\s+(?:please\s+)?(?:tell\s+me|explain|give\s+me|show\s+me|find)\s+(?:about\s+|the\s+)?",
+    r"^(?:please\s+)?(?:tell\s+me|give\s+me|show\s+me|find\s+me|search\s+for|look\s+up)\s+(?:about\s+|the\s+)?",
+    r"^(?:i\s+want\s+to\s+know|i\s+need\s+to\s+know)\s+(?:about\s+|the\s+)?",
+)
+
+STOPWORDS = {
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
+    "in", "on", "at", "to", "for", "of", "by", "with", "about", "from",
+    "as", "into", "or", "and", "but", "if", "so", "than", "that", "this",
+    "these", "those", "it", "its", "my", "your", "our", "their", "me",
+    "you", "we", "they", "he", "she", "him", "her", "us", "them",
+    "what", "which", "who", "whom", "whose", "where", "when", "why", "how",
+    "can", "could", "would", "should", "will", "shall", "may", "might",
+    "do", "does", "did", "tell", "give", "show", "find", "please",
+    "explain", "describe", "know", "want", "need", "latest", "news",
+    "recent", "today", "current", "update", "updates", "new", "best", "top",
+}
+
+NEWS_INTENT_WORDS = (
+    "news", "latest", "today", "breaking", "recent",
+    "yesterday", "this week", "current", "update", "2026",
+)
+
+
+def _clean_search_query(query: str) -> str:
+    """Strips conversational filler phrases so search engines focus on the actual topic."""
+    cleaned = " ".join((query or "").strip().split())
+    for pattern in FILLER_PREFIXES:
+        updated = re.sub(pattern, "", cleaned, flags=re.IGNORECASE).strip(" ?.,:")
+        if len(updated) >= 2:
+            cleaned = updated
+    return cleaned or query.strip()
+
+
+def _extract_keywords(query: str) -> set[str]:
+    """Extracts core subject keywords used to reject off-topic search results."""
+    tokens = re.findall(r"[a-z0-9]+", query.lower())
+    keywords = {t for t in tokens if len(t) >= 2 and t not in STOPWORDS}
+    if not keywords:
+        tiny_stop = {"a", "an", "the", "is", "in", "on", "at", "to", "of", "me", "my", "tell"}
+        keywords = {t for t in tokens if len(t) >= 2 and t not in tiny_stop}
+    return keywords
+
+
+def _keyword_score(text: str, keywords: set[str]) -> int:
+    """Counts how many subject keywords match a result's title, snippet, or URL."""
+    haystack = text.lower()
+    score = 0
+    for kw in keywords:
+        if len(kw) <= 3:
+            if re.search(rf"\b{re.escape(kw)}\b", haystack):
+                score += 1
+        elif kw in haystack:
+            score += 1
+        elif len(kw) >= 5 and kw.endswith("n") and kw[:-1] in haystack:
+            score += 1
+    return score
+
+
+def _filter_relevant_results(results: list[dict], keywords: set[str]) -> list[dict]:
+    """Drops results with zero overlap against core query keywords and ranks matches first."""
+    if not results or not keywords:
+        return results
+
+    scored = []
+    for item in results:
+        text = f"{item.get('title', '')} {item.get('body', '')} {item.get('href', '')}"
+        score = _keyword_score(text, keywords)
+        if score > 0:
+            scored.append((score, item))
+
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [item for _, item in scored]
+
+
+def _has_news_intent(query: str, focus: str) -> bool:
+    if focus == "news":
+        return True
+    q_lower = query.lower()
+    return any(word in q_lower for word in NEWS_INTENT_WORDS)
+
 
 def _apply_focus_query(query: str, focus: str) -> str:
-    """Steers web search queries toward the user's selected Focus Mode."""
+    """Cleans conversational phrasing and applies Focus Mode hints."""
+    cleaned = _clean_search_query(query)
     hint = FOCUS_QUERY_HINTS.get(focus, "")
-    return f"{query} {hint}".strip() if hint else query
+    return f"{cleaned} {hint}".strip() if hint else cleaned
 
 
-def _run_ddgs_with_failover(query: str, max_results: int) -> list[dict]:
-    """Tries multiple DDGS search backends sequentially until one returns results."""
+def _run_ddgs_with_failover(query: str, max_results: int, keywords: set[str]) -> list[dict]:
+    """Tries DDGS backends sequentially and rejects off-topic results before failing over."""
     for backend in SEARCH_BACKENDS:
         try:
-            print(f"🌐 Searching via DDGS backend ({backend}): {query[:60]}")
-            results = DDGS(timeout=10).text(
+            print(f"[SEARCH] DDGS ({backend}): {query[:70]}")
+            results = DDGS(timeout=8).text(
                 query,
-                max_results=max_results,
+                max_results=max_results + 3,
                 backend=backend,
-            )
+            ) or []
+            filtered = _filter_relevant_results(results, keywords)
+            if filtered:
+                print(f"[SEARCH OK] Got {len(filtered)} relevant results from {backend}")
+                return filtered[:max_results]
             if results:
-                print(f"✅ Got {len(results)} results from {backend}")
-                return results
+                print(f"[SEARCH WARN] DDGS '{backend}' returned {len(results)} off-topic results. Failing over...")
         except Exception as e:
-            print(f"⚠️ DDGS '{backend}' failed ({type(e).__name__}). Failing over...")
+            print(f"[SEARCH WARN] DDGS '{backend}' failed ({type(e).__name__}). Failing over...")
     return []
 
 
-async def _staggered_ddgs(query: str, max_results: int, delay: float = 0.0) -> list[dict]:
+async def _staggered_ddgs(
+    query: str,
+    max_results: int,
+    keywords: set[str],
+    delay: float = 0.0,
+) -> list[dict]:
     """Adds a small stagger before parallel searches to reduce rate-limit spikes."""
     if delay > 0:
         await asyncio.sleep(delay)
-    return await asyncio.to_thread(_run_ddgs_with_failover, query, max_results)
+    return await asyncio.to_thread(_run_ddgs_with_failover, query, max_results, keywords)
 
 
-def _run_ddgs_images(query: str, max_results: int = 8) -> list[dict]:
-    """Queries DDGS image search and normalizes image results."""
+def _run_ddgs_images(query: str, max_results: int, keywords: set[str]) -> list[dict]:
+    """Queries DDGS image search using cleaned topic text and drops unrelated results."""
     try:
-        raw = DDGS(timeout=8).images(query, max_results=max_results) or []
+        raw = DDGS(timeout=8).images(query, max_results=max_results + 4) or []
         images = []
         for item in raw:
             img_url = (item.get("image") or "").strip()
             thumb_url = (item.get("thumbnail") or img_url).strip()
             source_url = (item.get("url") or img_url).strip()
+            title = (item.get("title") or "Image").strip()
             if not (img_url.startswith("http://") or img_url.startswith("https://")):
+                continue
+            if keywords and _keyword_score(f"{title} {source_url}", keywords) == 0:
                 continue
             domain = urlparse(source_url).netloc.replace("www.", "") or "web"
             images.append({
-                "title": (item.get("title") or "Image").strip(),
+                "title": title,
                 "image": img_url,
                 "thumbnail": thumb_url if thumb_url.startswith("http") else img_url,
                 "url": source_url,
                 "domain": domain,
             })
+            if len(images) >= max_results:
+                break
         if images:
-            print(f"🖼️ DDGS Images returned {len(images)} results")
+            print(f"[IMG OK] DDGS Images returned {len(images)} relevant results")
         return images
     except Exception as e:
-        print(f"⚠️ DDGS Images failed ({type(e).__name__}). Using fallback...")
+        print(f"[IMG WARN] DDGS Images failed ({type(e).__name__}). Using fallback...")
         return []
 
 
@@ -97,7 +194,7 @@ async def _fallback_wikipedia_images(client: httpx.AsyncClient, query: str, limi
             if not thumb:
                 continue
             title = (page.get("title") or "Wikipedia Image").strip()
-            page_url = (page.get("fullurl") or f"https://en.wikipedia.org/wiki/{quote_plus(title.replace(' ', '_'))}")
+            page_url = page.get("fullurl") or f"https://en.wikipedia.org/wiki/{quote_plus(title.replace(' ', '_'))}"
             images.append({
                 "title": title,
                 "image": thumb,
@@ -108,18 +205,22 @@ async def _fallback_wikipedia_images(client: httpx.AsyncClient, query: str, limi
             if len(images) >= limit:
                 break
         if images:
-            print(f"🖼️ Fallback Wikipedia Images returned {len(images)} results")
+            print(f"[IMG OK] Wikipedia Images returned {len(images)} results")
         return images
     except Exception:
         return []
 
 
 async def search_images(query: str, max_results: int = 8) -> list[dict]:
-    """Fetches live images for a query with automatic Wikimedia fallback and deduplication."""
-    images = await asyncio.to_thread(_run_ddgs_images, query, max_results)
+    """Fetches topic-matched live images with Wikipedia failover."""
+    cleaned = _clean_search_query(query)
+    keywords = _extract_keywords(cleaned)
+    topic_query = " ".join(sorted(keywords)) if keywords else cleaned
+
+    images = await asyncio.to_thread(_run_ddgs_images, topic_query, max_results, keywords)
     if len(images) < 4:
         async with httpx.AsyncClient() as client:
-            wiki_imgs = await _fallback_wikipedia_images(client, query, limit=max_results)
+            wiki_imgs = await _fallback_wikipedia_images(client, topic_query, limit=max_results)
             images.extend(wiki_imgs)
 
     deduped = []
@@ -135,8 +236,9 @@ async def search_images(query: str, max_results: int = 8) -> list[dict]:
 
 
 async def _fallback_google_news_rss(client: httpx.AsyncClient, query: str, limit: int = 5) -> list[dict]:
-    """Fallback 1: Queries Google News RSS directly (no API key, rarely rate-limited)."""
-    url = f"https://news.google.com/rss/search?q={quote_plus(query)}&hl=en-US&gl=US&ceid=US:en"
+    """Queries Google News RSS directly (no API key, rarely rate-limited on cloud IPs)."""
+    cleaned = _clean_search_query(query)
+    url = f"https://news.google.com/rss/search?q={quote_plus(cleaned)}&hl=en-US&gl=US&ceid=US:en"
     try:
         resp = await client.get(url, headers=HEADERS, timeout=8.0, follow_redirects=True)
         resp.raise_for_status()
@@ -163,18 +265,19 @@ async def _fallback_google_news_rss(client: httpx.AsyncClient, query: str, limit
                 "body": snippet or title,
             })
         if items:
-            print(f"✅ Fallback Google News RSS returned {len(items)} results")
+            print(f"[SEARCH OK] Google News RSS returned {len(items)} results")
         return items
     except Exception:
-        print("⚠️ Google News RSS fallback failed")
+        print("[SEARCH WARN] Google News RSS failed")
         return []
 
 
 async def _fallback_wikipedia(client: httpx.AsyncClient, query: str, limit: int = 3) -> list[dict]:
-    """Fallback 2: Queries Wikipedia's free public search API."""
+    """Queries Wikipedia's free public search API."""
+    cleaned = _clean_search_query(query)
     url = (
         "https://en.wikipedia.org/w/api.php"
-        f"?action=query&list=search&srsearch={quote_plus(query)}&utf8=&format=json&srlimit={limit}"
+        f"?action=query&list=search&srsearch={quote_plus(cleaned)}&utf8=&format=json&srlimit={limit}"
     )
     try:
         resp = await client.get(url, headers=HEADERS, timeout=8.0)
@@ -186,16 +289,16 @@ async def _fallback_wikipedia(client: httpx.AsyncClient, query: str, limit: int 
             snippet = BeautifulSoup(hit.get("snippet", ""), "html.parser").get_text(" ")
             page_url = f"https://en.wikipedia.org/wiki/{quote_plus(title.replace(' ', '_'))}"
             items.append({
-                "title": f"{title} — Wikipedia",
+                "title": f"{title} - Wikipedia",
                 "href": page_url,
                 "domain": "en.wikipedia.org",
                 "body": " ".join(snippet.split()),
             })
         if items:
-            print(f"✅ Fallback Wikipedia API returned {len(items)} results")
+            print(f"[SEARCH OK] Wikipedia API returned {len(items)} results")
         return items
     except Exception:
-        print("⚠️ Wikipedia fallback failed")
+        print("[SEARCH WARN] Wikipedia fallback failed")
         return []
 
 
@@ -242,19 +345,42 @@ async def _scrape_and_format(client: httpx.AsyncClient, raw_results: list[dict])
     return sources
 
 
+def _dedupe_items(items: list[dict], limit: int) -> list[dict]:
+    deduped = []
+    seen = set()
+    for item in items:
+        key = (item.get("href") or item.get("title") or "").strip().lower()
+        if key and key not in seen:
+            seen.add(key)
+            deduped.append(item)
+            if len(deduped) >= limit:
+                break
+    return deduped
+
+
 async def search_and_scrape(query: str, max_results: int = 5, focus: str = "web") -> list[dict]:
-    """Standard single-query live search with Focus Mode + failover."""
-    focused_query = _apply_focus_query(query, focus)
-    raw_results = await asyncio.to_thread(_run_ddgs_with_failover, focused_query, max_results)
+    """Standard single-query live search with query cleanup, relevance filtering, and news failover."""
+    cleaned_query = _clean_search_query(query)
+    keywords = _extract_keywords(cleaned_query)
+    focused_query = _apply_focus_query(cleaned_query, focus)
 
     async with httpx.AsyncClient() as client:
-        if not raw_results:
-            print("🔄 All DDGS backends rate-limited. Activating direct RSS + Wikipedia failover...")
-            rss_hits, wiki_hits = await asyncio.gather(
-                _fallback_google_news_rss(client, query, limit=max_results),
-                _fallback_wikipedia(client, query, limit=2),
+        if _has_news_intent(cleaned_query, focus):
+            ddgs_hits, rss_hits = await asyncio.gather(
+                asyncio.to_thread(_run_ddgs_with_failover, focused_query, max_results, keywords),
+                _fallback_google_news_rss(client, cleaned_query, limit=max_results),
             )
-            raw_results = (rss_hits + wiki_hits)[:max_results]
+            raw_results = _dedupe_items(rss_hits + ddgs_hits, max_results)
+        else:
+            raw_results = await asyncio.to_thread(_run_ddgs_with_failover, focused_query, max_results, keywords)
+
+        if len(raw_results) < 2:
+            print("[SEARCH] Activating direct Google News RSS + Wikipedia failover...")
+            rss_hits, wiki_hits = await asyncio.gather(
+                _fallback_google_news_rss(client, cleaned_query, limit=max_results),
+                _fallback_wikipedia(client, cleaned_query, limit=3),
+            )
+            raw_results = _dedupe_items(raw_results + rss_hits + wiki_hits, max_results)
 
         return await _scrape_and_format(client, raw_results)
 
@@ -264,42 +390,38 @@ async def multi_search_and_scrape(
     max_total_sources: int = 8,
     focus: str = "web",
 ) -> list[dict]:
-    """Pro Search: executes multiple decomposed queries in parallel, deduplicates URLs, and scrapes."""
-    clean_queries = [q.strip() for q in queries if q and q.strip()][:3]
+    """Pro Search: executes multiple decomposed queries in parallel, filters off-topic hits, and scrapes."""
+    clean_queries = [_clean_search_query(q) for q in queries if q and q.strip()][:3]
     if not clean_queries:
         return []
 
     per_query = max(3, (max_total_sources // len(clean_queries)) + 1)
     search_tasks = [
-        _staggered_ddgs(_apply_focus_query(q, focus), per_query, delay=idx * 0.25)
+        _staggered_ddgs(
+            _apply_focus_query(q, focus),
+            per_query,
+            _extract_keywords(q),
+            delay=idx * 0.25,
+        )
         for idx, q in enumerate(clean_queries)
     ]
     batches = await asyncio.gather(*search_tasks)
 
-    deduped: list[dict] = []
-    seen_urls: set[str] = set()
+    interleaved: list[dict] = []
     max_len = max((len(b) for b in batches), default=0)
-
     for slot in range(max_len):
         for batch in batches:
             if slot < len(batch):
-                item = batch[slot]
-                url = (item.get("href") or "").strip()
-                if url and url not in seen_urls:
-                    seen_urls.add(url)
-                    deduped.append(item)
-                    if len(deduped) >= max_total_sources:
-                        break
-        if len(deduped) >= max_total_sources:
-            break
+                interleaved.append(batch[slot])
+
+    deduped = _dedupe_items(interleaved, max_total_sources)
 
     async with httpx.AsyncClient() as client:
-        if not deduped:
-            print("🔄 Pro Search DDGS rate-limited. Activating parallel RSS + Wikipedia failover...")
+        if len(deduped) < 3 or _has_news_intent(clean_queries[0], focus):
             rss_hits, wiki_hits = await asyncio.gather(
                 _fallback_google_news_rss(client, clean_queries[0], limit=6),
                 _fallback_wikipedia(client, clean_queries[0], limit=3),
             )
-            deduped = (rss_hits + wiki_hits)[:max_total_sources]
+            deduped = _dedupe_items(deduped + rss_hits + wiki_hits, max_total_sources)
 
         return await _scrape_and_format(client, deduped)
