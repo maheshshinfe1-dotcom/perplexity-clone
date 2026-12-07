@@ -97,6 +97,12 @@
       border-color: rgba(16, 185, 129, 0.65);
       color: #6ee7b7;
     }
+    .mic-recording {
+      background: rgba(239, 68, 68, 0.2) !important;
+      border-color: #ef4444 !important;
+      color: #fca5a5 !important;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.35);
+    }
     .turn-tab-active {
       color: #ffffff;
       border-bottom: 2px solid #20b8cd;
@@ -106,6 +112,69 @@
       50% { opacity: 1; transform: scale(1.15); }
     }
     .pulse-dot { animation: pulseDot 1.2s infinite ease-in-out; }
+
+    /* Clean Executive PDF Print Stylesheet */
+    @media print {
+      @page { margin: 16mm; }
+      body {
+        background: #ffffff !important;
+        color: #111827 !important;
+        display: block !important;
+      }
+      aside, header, #bottomBar, #heroView, #authModal, #instructionsModal, #imageLightbox,
+      .turn-tabs, .status-bar, .followups-wrapper, .turn-actions, .view-all-images-btn, .panel-images {
+        display: none !important;
+      }
+      #threadView {
+        display: block !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      body.printing-single-turn #threadView > section:not(.print-target) {
+        display: none !important;
+      }
+      #threadView section {
+        border-bottom: 1px solid #d1d5db !important;
+        padding-bottom: 16px !important;
+        margin-bottom: 20px !important;
+        page-break-inside: auto;
+      }
+      #threadView h2, .answer-prose h1, .answer-prose h2, .answer-prose h3, .answer-prose strong {
+        color: #111827 !important;
+      }
+      .answer-prose p, .answer-prose li {
+        color: #1f2937 !important;
+      }
+      .answer-prose pre, .answer-prose code {
+        background: #f3f4f6 !important;
+        color: #111827 !important;
+        border-color: #d1d5db !important;
+      }
+      .sources-grid a, .sources-grid div {
+        background: #f9fafb !important;
+        border: 1px solid #d1d5db !important;
+        color: #111827 !important;
+      }
+      .sources-grid * {
+        color: #111827 !important;
+      }
+      .citation-pill {
+        background: #e0f2fe !important;
+        color: #0369a1 !important;
+        border-color: #7dd3fc !important;
+      }
+      .pro-plan-wrapper {
+        background: #f9fafb !important;
+        border-color: #d1d5db !important;
+      }
+      .pro-plan-wrapper * {
+        color: #111827 !important;
+      }
+      .media-strip-grid img {
+        max-height: 95px !important;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen flex bg-[#191a1a]">
@@ -222,7 +291,25 @@
           <span id="activeDocBadge" class="hidden text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 font-medium truncate"></span>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            id="exportThreadMdBtn"
+            type="button"
+            onclick="exportThreadMarkdown()"
+            class="hidden text-xs font-medium px-2.5 py-1.5 rounded-full bg-[#202222] hover:bg-[#282b2b] border border-[#2e3131] text-gray-200 transition"
+            title="Download entire thread as a Markdown (.md) brief"
+          >
+            &#11015;&#65039; .md
+          </button>
+          <button
+            id="exportThreadPdfBtn"
+            type="button"
+            onclick="printThreadPdf()"
+            class="hidden text-xs font-medium px-2.5 py-1.5 rounded-full bg-[#202222] hover:bg-[#282b2b] border border-[#2e3131] text-gray-200 transition"
+            title="Print or Save entire thread as PDF"
+          >
+            &#128424;&#65039; PDF
+          </button>
           <button
             id="topSignInBtn"
             type="button"
@@ -259,7 +346,7 @@
           <textarea
             id="heroInput"
             rows="2"
-            placeholder="Ask anything about the live web or an attached PDF/document..."
+            placeholder="Ask anything about the live web, speak via mic, or attach a PDF/document..."
             class="w-full bg-transparent text-white placeholder-gray-400 resize-none focus:outline-none text-base px-1"
           ></textarea>
           <div class="flex flex-wrap items-center justify-between gap-2 mt-2 pt-2.5 border-t border-[#2c2f2f]">
@@ -271,6 +358,15 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                id="heroMicBtn"
+                type="button"
+                onclick="toggleVoiceInput('hero')"
+                class="mic-btn text-xs font-medium px-2.5 py-1.5 rounded-full border border-[#343838] text-gray-300 hover:border-red-400/60 hover:text-red-200 transition"
+                title="Voice search (speak into your microphone)"
+              >
+                &#127908; Voice
+              </button>
               <button
                 type="button"
                 onclick="openFilePicker()"
@@ -322,8 +418,8 @@
           <button type="button" onclick="fillExamplePrompt('James Webb Space Telescope most remarkable discoveries', 'web', false, true)" class="text-xs px-3 py-1.5 rounded-full bg-[#202222] hover:bg-[#282b2b] border border-[#2e3131] text-gray-300 transition">
             &#128301; James Webb discoveries
           </button>
-          <button type="button" onclick="fillExamplePrompt('What is the latest news in AI this week?', 'news', false, true)" class="text-xs px-3 py-1.5 rounded-full bg-[#202222] hover:bg-[#282b2b] border border-[#2e3131] text-gray-300 transition">
-            &#128240; Latest AI news this week
+          <button type="button" onclick="fillExamplePrompt('Latest news in Indian Parliament', 'news', false, true)" class="text-xs px-3 py-1.5 rounded-full bg-[#202222] hover:bg-[#282b2b] border border-[#2e3131] text-gray-300 transition">
+            &#128240; Latest Indian Parliament news
           </button>
         </div>
       </div>
@@ -341,7 +437,7 @@
         </div>
         <div class="doc-error-bar hidden mb-2 px-3 py-1.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300"></div>
 
-        <div class="flex items-center gap-2 bg-[#202222] border border-[#343838] focus-within:border-[#20b8cd] rounded-full px-3.5 py-2 shadow-2xl transition">
+        <div class="flex items-center gap-1.5 bg-[#202222] border border-[#343838] focus-within:border-[#20b8cd] rounded-full px-3 py-2 shadow-2xl transition">
           <select id="bottomFocusSelect" class="bg-[#282b2b] text-xs text-gray-200 border border-[#3a3e3e] rounded-full px-2.5 py-1 focus:outline-none">
             <option value="web">&#127760; Web</option>
             <option value="academic">&#127891; Academic</option>
@@ -352,9 +448,18 @@
             id="followupInput"
             type="text"
             autocomplete="off"
-            placeholder="Ask a follow-up..."
+            placeholder="Ask a follow-up or use voice..."
             class="flex-1 bg-transparent text-white placeholder-gray-400 focus:outline-none text-sm sm:text-base min-w-0"
           />
+          <button
+            id="followupMicBtn"
+            type="button"
+            onclick="toggleVoiceInput('followup')"
+            class="mic-btn shrink-0 text-xs font-medium px-2.5 py-1 rounded-full border border-[#343838] text-gray-300 hover:border-red-400/60 hover:text-red-200 transition"
+            title="Voice follow-up"
+          >
+            &#127908;
+          </button>
           <button
             type="button"
             onclick="openFilePicker()"
@@ -492,6 +597,8 @@
     const userDisplayName = document.getElementById("userDisplayName");
     const userDisplayEmail = document.getElementById("userDisplayEmail");
     const topSignInBtn = document.getElementById("topSignInBtn");
+    const exportThreadMdBtn = document.getElementById("exportThreadMdBtn");
+    const exportThreadPdfBtn = document.getElementById("exportThreadPdfBtn");
     const activeFocusBadge = document.getElementById("activeFocusBadge");
     const activeImagesBadge = document.getElementById("activeImagesBadge");
     const activeProBadge = document.getElementById("activeProBadge");
@@ -508,6 +615,8 @@
     const followupSubmitBtn = document.getElementById("followupSubmitBtn");
     const bottomFocusSelect = document.getElementById("bottomFocusSelect");
     const docFileInput = document.getElementById("docFileInput");
+    const heroMicBtn = document.getElementById("heroMicBtn");
+    const followupMicBtn = document.getElementById("followupMicBtn");
 
     const authModal = document.getElementById("authModal");
     const authModalTitle = document.getElementById("authModalTitle");
@@ -550,13 +659,210 @@
     let attachedDoc = null;
     let currentThreadId = null;
     let conversationHistory = [];
+    let currentThreadTurns = [];
     let isStreaming = false;
     let lastPasteAt = 0;
+
+    // Voice Search State (Web Speech API)
+    const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    let activeRecognition = null;
+    let activeMicTarget = null;
 
     function escapeHtml(text) {
       const div = document.createElement("div");
       div.textContent = text ?? "";
       return div.innerHTML;
+    }
+
+    function slugifyFilename(text) {
+      const slug = (text || "research-brief")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 50);
+      return slug || "research-brief";
+    }
+
+    function formatTurnAsMarkdown(turnData, headingLevel = "#") {
+      const lines = [];
+      lines.push(`${headingLevel} ${turnData.query}`);
+      lines.push("");
+      lines.push(`*Focus: ${turnData.focus || "web"}*`);
+      lines.push("");
+      lines.push(turnData.answer || "");
+      lines.push("");
+      if (turnData.sources && turnData.sources.length) {
+        lines.push(`${headingLevel}# Sources`);
+        turnData.sources.forEach((src) => {
+          if (src.url) {
+            lines.push(`${src.id}. [${src.title}](${src.url}) (${src.domain})`);
+          } else {
+            lines.push(`${src.id}. ${src.title} (${src.domain})`);
+          }
+        });
+        lines.push("");
+      }
+      return lines.join("\n");
+    }
+
+    function downloadTextFile(filename, content, mimeType = "text/markdown;charset=utf-8") {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function exportTurnMarkdown(turnData) {
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const md = formatTurnAsMarkdown(turnData, "#") + `---\n*Exported from Perplexity Clone on ${dateStr}*\n`;
+      downloadTextFile(`${slugifyFilename(turnData.query)}.md`, md);
+    }
+
+    function exportThreadMarkdown() {
+      if (!currentThreadTurns.length) return;
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const title = currentThreadTurns[0].query || "Research Thread";
+      const header = `# ${title}\n\n*Exported from Perplexity Clone on ${dateStr} (${currentThreadTurns.length} turn${currentThreadTurns.length === 1 ? "" : "s"})*\n\n---\n\n`;
+      const body = currentThreadTurns.map((t, idx) => {
+        const prefix = currentThreadTurns.length > 1 ? `## Turn ${idx + 1}: ` : "## ";
+        const lines = [
+          `${prefix}${t.query}`,
+          "",
+          `*Focus: ${t.focus || "web"}*`,
+          "",
+          t.answer || "",
+          "",
+        ];
+        if (t.sources && t.sources.length) {
+          lines.push("### Sources");
+          t.sources.forEach((src) => {
+            if (src.url) {
+              lines.push(`${src.id}. [${src.title}](${src.url}) (${src.domain})`);
+            } else {
+              lines.push(`${src.id}. ${src.title} (${src.domain})`);
+            }
+          });
+          lines.push("");
+        }
+        return lines.join("\n");
+      }).join("\n---\n\n");
+      downloadTextFile(`${slugifyFilename(title)}-brief.md`, header + body);
+    }
+
+    function printThreadPdf() {
+      if (!currentThreadTurns.length) return;
+      document.body.classList.remove("printing-single-turn");
+      document.querySelectorAll(".print-target").forEach((el) => el.classList.remove("print-target"));
+      window.print();
+    }
+
+    function printSingleTurn(turnEl) {
+      document.querySelectorAll(".print-target").forEach((el) => el.classList.remove("print-target"));
+      turnEl.classList.add("print-target");
+      document.body.classList.add("printing-single-turn");
+
+      const cleanup = () => {
+        document.body.classList.remove("printing-single-turn");
+        turnEl.classList.remove("print-target");
+        window.removeEventListener("afterprint", cleanup);
+      };
+      window.addEventListener("afterprint", cleanup);
+      window.print();
+      setTimeout(cleanup, 1500);
+    }
+
+    function updateThreadExportButtons() {
+      const show = currentThreadTurns.length > 0 && !threadView.classList.contains("hidden");
+      exportThreadMdBtn.classList.toggle("hidden", !show);
+      exportThreadPdfBtn.classList.toggle("hidden", !show);
+    }
+
+    // ==========================================
+    // VOICE SEARCH (WEB SPEECH API)
+    // ==========================================
+    function resetMicButtons() {
+      heroMicBtn.classList.remove("mic-recording");
+      heroMicBtn.textContent = "\uD83C\uDFA4 Voice";
+      followupMicBtn.classList.remove("mic-recording");
+      followupMicBtn.textContent = "\uD83C\uDFA4";
+      activeMicTarget = null;
+    }
+
+    function stopVoiceInput() {
+      if (activeRecognition) {
+        try {
+          activeRecognition.stop();
+        } catch {}
+        activeRecognition = null;
+      }
+      resetMicButtons();
+    }
+
+    function toggleVoiceInput(target) {
+      if (isStreaming) return;
+      if (!SpeechRecognitionAPI) {
+        showDocError("Voice search is not supported in this browser. Try Chrome or Edge.");
+        return;
+      }
+      if (activeRecognition && activeMicTarget === target) {
+        stopVoiceInput();
+        return;
+      }
+      if (activeRecognition) {
+        stopVoiceInput();
+      }
+
+      showDocError("");
+      const inputEl = target === "hero" ? heroInput : followupInput;
+      const btnEl = target === "hero" ? heroMicBtn : followupMicBtn;
+      const baseText = inputEl.value.trim();
+
+      const recognition = new SpeechRecognitionAPI();
+      recognition.lang = "en-US";
+      recognition.interimResults = true;
+      recognition.continuous = false;
+
+      activeRecognition = recognition;
+      activeMicTarget = target;
+
+      btnEl.classList.add("mic-recording");
+      btnEl.textContent = target === "hero" ? "\uD83D\uDD34 Listening..." : "\uD83D\uDD34";
+
+      recognition.onresult = (event) => {
+        let transcript = "";
+        for (let i = 0; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        const combined = baseText ? `${baseText} ${transcript.trim()}` : transcript.trim();
+        inputEl.value = combined;
+      };
+
+      recognition.onerror = (event) => {
+        if (event.error === "not-allowed") {
+          showDocError("Microphone permission denied. Allow microphone access in your browser address bar.");
+        } else if (event.error !== "no-speech" && event.error !== "aborted") {
+          showDocError(`Voice recognition error: ${event.error}`);
+        }
+        stopVoiceInput();
+      };
+
+      recognition.onend = () => {
+        activeRecognition = null;
+        resetMicButtons();
+        inputEl.focus();
+      };
+
+      try {
+        recognition.start();
+      } catch (err) {
+        showDocError(`Could not start microphone: ${err.message}`);
+        stopVoiceInput();
+      }
     }
 
     function authHeaders(extra = {}) {
@@ -973,13 +1279,21 @@
           </div>
 
           <div class="answer-wrapper">
-            <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center justify-between gap-2 mb-2">
               <div class="text-xs font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
                 <span>&#10024;</span> Answer
               </div>
-              <button type="button" class="copy-btn hidden text-xs px-2.5 py-1 rounded-lg bg-[#202222] hover:bg-[#282b2b] border border-[#2e3131] text-gray-300 transition">
-                Copy
-              </button>
+              <div class="turn-actions hidden flex items-center gap-1.5">
+                <button type="button" class="copy-btn text-xs px-2.5 py-1 rounded-lg bg-[#202222] hover:bg-[#282b2b] border border-[#2e3131] text-gray-300 transition">
+                  Copy
+                </button>
+                <button type="button" class="export-md-btn text-xs px-2.5 py-1 rounded-lg bg-[#202222] hover:bg-[#282b2b] border border-[#2e3131] text-gray-300 transition" title="Download this answer as Markdown">
+                  &#11015;&#65039; .md
+                </button>
+                <button type="button" class="export-pdf-btn text-xs px-2.5 py-1 rounded-lg bg-[#202222] hover:bg-[#282b2b] border border-[#2e3131] text-gray-300 transition" title="Print or Save this answer as PDF">
+                  &#128424;&#65039; PDF
+                </button>
+              </div>
             </div>
             <div class="answer-prose text-base"></div>
           </div>
@@ -1001,6 +1315,26 @@
 
       threadView.appendChild(turn);
       return turn;
+    }
+
+    function wireTurnActions(turnEl, turnData) {
+      const actionsBar = turnEl.querySelector(".turn-actions");
+      const copyBtn = turnEl.querySelector(".copy-btn");
+      const mdBtn = turnEl.querySelector(".export-md-btn");
+      const pdfBtn = turnEl.querySelector(".export-pdf-btn");
+
+      actionsBar.classList.remove("hidden");
+      copyBtn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(turnData.answer || "");
+          copyBtn.textContent = "Copied \u2713";
+          setTimeout(() => (copyBtn.textContent = "Copy"), 1500);
+        } catch {
+          copyBtn.textContent = "Copy failed";
+        }
+      };
+      mdBtn.onclick = () => exportTurnMarkdown(turnData);
+      pdfBtn.onclick = () => printSingleTurn(turnEl);
     }
 
     function createImageCard(imgObj, compact = false) {
@@ -1058,19 +1392,6 @@
       imagesTabLabel.textContent = `Images (${images.length})`;
       imagesTabBtn.classList.remove("hidden");
       stripWrapper.classList.remove("hidden");
-    }
-
-    function wireCopyButton(copyBtn, rawText) {
-      copyBtn.classList.remove("hidden");
-      copyBtn.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(rawText);
-          copyBtn.textContent = "Copied \u2713";
-          setTimeout(() => (copyBtn.textContent = "Copy"), 1500);
-        } catch {
-          copyBtn.textContent = "Copy failed";
-        }
-      };
     }
 
     function renderProPlan(container, queries) {
@@ -1185,6 +1506,7 @@
 
     async function loadSavedThread(threadId) {
       if (isStreaming) return;
+      stopVoiceInput();
       try {
         const resp = await fetch(`/api/threads/${encodeURIComponent(threadId)}`, {
           headers: authHeaders(),
@@ -1195,6 +1517,7 @@
         currentThreadId = thread.id;
         setFocus(thread.focus || "web");
         conversationHistory = [];
+        currentThreadTurns = [];
         threadView.innerHTML = "";
 
         heroView.classList.add("hidden");
@@ -1219,7 +1542,14 @@
           }
 
           turn.querySelector(".answer-prose").innerHTML = renderMarkdownWithCitations(saved.answer, sourcesMap);
-          wireCopyButton(turn.querySelector(".copy-btn"), saved.answer);
+          const turnData = {
+            query: saved.query,
+            focus: saved.focus || "web",
+            sources: saved.sources || [],
+            answer: saved.answer || "",
+          };
+          wireTurnActions(turn, turnData);
+          currentThreadTurns.push(turnData);
 
           if (saved.followups?.length) {
             renderFollowups(turn.querySelector(".followups-list"), saved.followups);
@@ -1230,6 +1560,7 @@
           conversationHistory.push({ role: "assistant", content: saved.answer });
         });
 
+        updateThreadExportButtons();
         refreshThreadsSidebar();
         window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
       } catch (err) {
@@ -1241,6 +1572,7 @@
       const cleanQuery = query.trim();
       if (!cleanQuery || isStreaming) return;
 
+      stopVoiceInput();
       isStreaming = true;
       followupSubmitBtn.disabled = true;
 
@@ -1261,13 +1593,13 @@
       const sourcesWrapper = turn.querySelector(".sources-wrapper");
       const sourcesGrid = turn.querySelector(".sources-grid");
       const answerProse = turn.querySelector(".answer-prose");
-      const copyBtn = turn.querySelector(".copy-btn");
       const followupsWrapper = turn.querySelector(".followups-wrapper");
       const followupsList = turn.querySelector(".followups-list");
 
       turn.scrollIntoView({ behavior: "smooth", block: "start" });
 
       let rawAnswer = "";
+      let turnSources = [];
       const sourcesMap = {};
 
       try {
@@ -1316,8 +1648,9 @@
               renderProPlan(proPlanList, payload.queries);
               proPlanWrapper.classList.remove("hidden");
             } else if (payload.type === "sources") {
-              payload.sources.forEach((s) => (sourcesMap[String(s.id)] = s));
-              renderSourceCards(sourcesGrid, payload.sources);
+              turnSources = payload.sources || [];
+              turnSources.forEach((s) => (sourcesMap[String(s.id)] = s));
+              renderSourceCards(sourcesGrid, turnSources);
               sourcesWrapper.classList.remove("hidden");
             } else if (payload.type === "images" && payload.images?.length) {
               renderTurnImages(turn, payload.images);
@@ -1336,7 +1669,15 @@
         }
 
         if (rawAnswer) {
-          wireCopyButton(copyBtn, rawAnswer);
+          const turnData = {
+            query: cleanQuery,
+            focus: currentFocus,
+            sources: turnSources,
+            answer: rawAnswer,
+          };
+          wireTurnActions(turn, turnData);
+          currentThreadTurns.push(turnData);
+          updateThreadExportButtons();
           conversationHistory.push({ role: "user", content: cleanQuery });
           conversationHistory.push({ role: "assistant", content: rawAnswer });
           refreshThreadsSidebar();
@@ -1363,13 +1704,16 @@
 
     function resetThread() {
       if (isStreaming) return;
+      stopVoiceInput();
       currentThreadId = null;
       conversationHistory = [];
+      currentThreadTurns = [];
       clearAttachedDoc();
       threadView.innerHTML = "";
       threadView.classList.add("hidden");
       bottomBar.classList.add("hidden");
       newThreadBtn.classList.add("hidden");
+      updateThreadExportButtons();
       heroView.classList.remove("hidden");
       heroInput.value = "";
       heroInput.focus();
